@@ -196,7 +196,7 @@ docker compose exec rm-dev /ws/entrypoint.sh bash
 
 以上构建面向原生 ARM64 Linux。x86 开发机交叉构建时需要已配置的 arm64 模拟环境。Compose 将仓库的 `./src` 挂在 `/ws/src`；`RM_FLIGHT_IMAGE` 可通过项目目录的 `.env` 选择镜像。镜像内的首次构建保留 `/ws/install`，清理 `/ws/build` 和 `/ws/log`。容器内之后生成的编译结果位于可写层，下一次替换容器前需要再次保存。修改源码后在 `/ws` 对受影响的包增量编译。
 
-**原板切换。** 当前容器的配套标签写在板端项目目录的 `.env`。准备切换时，先确认 `sudo docker compose config --images` 显示 `rm-flight:humble-arm64-v4-mipi-snapshot`，然后执行 `sudo docker compose up -d --no-build rm-dev`。这一步会用快照替换正在使用的容器。如果在拍快照后又在旧容器里编译或安装了软件，先用 `docker commit` 保存为新标签，并相应更新 `.env` 和迁移备份。
+**进入板端主开发环境。** 主服务为 `rm-dev`，容器名为 `rm-dev-mipi`，使用镜像 `rm-flight:humble-arm64-mipi`。登录 A7Z 后执行 `sudo docker exec -it rm-dev-mipi /ws/entrypoint.sh bash` 即可进入已加载 ROS 和项目工作空间的终端。若需重新创建容器，先保存上次生成镜像后在容器内新增的编译产物。下方离线备份对应首次相机环境验证时的快照。
 
 **恢复实机的已编译版本。** A7Z 上的 `/home/radxa/Code/docker_image/a7z-mipi-prep/` 保存了镜像、配套源码和配置。板端源码基线为 `6544550`，EGO 为 `d65b466`。这组文件用于连同当时的 `/ws/build`、`/ws/install` 恢复。源码归档还包含板端 Git 目录和 `mipi_camera_lab` 实验工具，历史采集数据 `src/rosbag` 留在原板。可在新机器上用 `scp -r radxa@10.42.1.1:/home/radxa/Code/docker_image/a7z-mipi-prep ~/` 取回备份。在**空的恢复目录**操作（示例假定备份位于 `~/a7z-mipi-prep`）：
 

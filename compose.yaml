@@ -5,7 +5,7 @@ services:
     image: ${RM_FLIGHT_IMAGE:-rm-flight:humble-arm64-mipi}
     platform: linux/arm64
     pull_policy: never
-    container_name: rm-dev-v4
+    container_name: rm-dev-mipi
 
     network_mode: host
     ipc: private
