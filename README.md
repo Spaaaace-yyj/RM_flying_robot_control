@@ -43,6 +43,7 @@ D435 深度图用于 EGO-Planner 局部建图，轨迹由原有 `px4_control` �
 | `src/px4_control` | 外部定位、健康检查、起飞/悬停/降落和 EGO 轨迹执行；C++17 / rclcpp / Eigen3 |
 | `src/ego-planner-swarm` | EGO-Planner ROS 2 fork，使用 Git 子模块锁定版本 |
 | `src/drone_visualization` | 从里程计位姿生成四旋翼 MarkerArray |
+| `src/RAVIRO` | 视觉惯性测距里程计，使用 Git 子模块锁定版本 |
 | `src/px4_msgs` | 直接纳入版本管理的 PX4 消息；已按指定固件提交适配，见第 4 节 |
 | `src/mindvision_camera` | MindVision 工业相机驱动 |
 | `src/VINS-Mono` | 由外层 Git 管理的 VINS-Mono ROS 2 源码，作为保留流程 |
@@ -117,7 +118,7 @@ IMU 接口已做 FRD→FLU，因此默认 `imu_from_body_xyzw: [0, 0, 0, 1]`；�
 
 ## 3. 环境依赖与编译
 
-### 3.1 获取源码与 EGO 子模块
+### 3.1 获取源码与子模块
 
 ```bash
 git clone --branch main https://github.com/Spaaaace-yyj/RM_flying_robot_control.git
@@ -126,11 +127,12 @@ git submodule update --init --recursive
 git submodule status
 ```
 
-`.gitmodules` 中 EGO 使用 SSH 地址，需要当前机器有 GitHub SSH 权限。
+`.gitmodules` 中 EGO 和 RAVIRO 使用 SSH 地址，需要当前机器有 GitHub SSH 权限。
 没有 SSH 密钥时，可仅在本工作区改用 HTTPS，再初始化子模块：
 
 ```bash
 git config submodule.src/ego-planner-swarm.url https://github.com/Spaaaace-yyj/ego-planner-swarm.git
+git config submodule.src/RAVIRO.url https://github.com/Spaaaace-yyj/RAVIRO.git
 git submodule update --init --recursive
 ```
 
@@ -182,28 +184,51 @@ source install/setup.bash
 
 ### 3.4 A7Z ARM64 Docker
 
+**从源码构建。** 在检出本次提交的仓库根目录运行以下命令。镜像包含 Humble、MicroXRCEAgent、Foxglove Bridge，以及编译 V4L2 和 I²C 用户态程序所需的 Linux 头文件。RAVIRO 随子模块检出，可按需单独编译。
+
 ```bash
-# 原生 ARM64 主机，仓库根目录；构建上下文必须包含已初始化的 EGO 子模块
 git submodule update --init --recursive
-docker build -f Dockerfile.a7z --build-arg BUILD_JOBS=2 -t rm-flight:humble-arm64-v4 .
-docker compose up -d
-docker compose exec rm-dev bash
+docker build --platform linux/arm64 -f Dockerfile.a7z --build-arg BUILD_JOBS=2 -t rm-flight:humble-arm64-mipi .
+docker compose config --images
+docker compose up -d --no-build rm-dev
+docker compose exec rm-dev /ws/entrypoint.sh bash
 ```
 
-`compose.yaml` 的 `/home/radxa/Code/RM_flying_robot_control/src` 是当前开发机路径，
-在其他机器上先改为实际源码目录。镜像带 MicroXRCEAgent 和 Foxglove Bridge，
-entrypoint 加载 ROS、agent 和 `/ws/install`；进入交互终端后可执行：
+以上构建面向原生 ARM64 Linux。x86 开发机交叉构建时需要已配置的 arm64 模拟环境。Compose 将仓库的 `./src` 挂在 `/ws/src`；`RM_FLIGHT_IMAGE` 可通过项目目录的 `.env` 选择镜像。镜像内的首次构建保留 `/ws/install`，清理 `/ws/build` 和 `/ws/log`。容器内之后生成的编译结果位于可写层，下一次替换容器前需要再次保存。修改源码后在 `/ws` 对受影响的包增量编译。
+
+**原板切换。** 当前容器的配套标签写在板端项目目录的 `.env`。准备切换时，先确认 `sudo docker compose config --images` 显示 `rm-flight:humble-arm64-v4-mipi-snapshot`，然后执行 `sudo docker compose up -d --no-build rm-dev`。这一步会用快照替换正在使用的容器。如果在拍快照后又在旧容器里编译或安装了软件，先用 `docker commit` 保存为新标签，并相应更新 `.env` 和迁移备份。
+
+**恢复实机的已编译版本。** A7Z 上的 `/home/radxa/Code/docker_image/a7z-mipi-prep/` 保存了镜像、配套源码和配置。板端源码基线为 `6544550`，EGO 为 `d65b466`。这组文件用于连同当时的 `/ws/build`、`/ws/install` 恢复。源码归档还包含板端 Git 目录和 `mipi_camera_lab` 实验工具，历史采集数据 `src/rosbag` 留在原板。可在新机器上用 `scp -r radxa@10.42.1.1:/home/radxa/Code/docker_image/a7z-mipi-prep ~/` 取回备份。在**空的恢复目录**操作（示例假定备份位于 `~/a7z-mipi-prep`）：
 
 ```bash
-source /opt/ros/humble/setup.bash
-source /opt/xrce-agent/local_setup.bash
-source /ws/install/setup.bash
-ros2 launch bringup onboard_control.launch.py
+backup=~/a7z-mipi-prep
+(cd "$backup" && sha256sum -c SHA256SUMS) &&
+  docker load -i "$backup/image.tar.gz" &&
+  tar -xzf "$backup/board-project.tar.gz"
+cd RM_flying_robot_control
+install -m 644 "$backup"/{compose.yaml,Dockerfile.a7z,Dockerfile.a7z.dockerignore} .
+install -m 600 "$backup/snapshot.env" .env
+docker compose config --images  # rm-flight:humble-arm64-v4-mipi-snapshot
+docker compose up -d --no-build rm-dev
+docker compose exec rm-dev /ws/entrypoint.sh ros2 pkg prefix bringup
 ```
 
-镜像构建保留 `/ws/install`，会删除 `/ws/build` 和 `/ws/log`；compose 仅挂载 `/ws/src`。
-因此重新创建容器不会保留容器内后续生成的构建缓存。修改挂载源码后需要在 `/ws` 重新编译相关包；
-镜像内初次构建未使用 symlink 安装，修改源 YAML/launch 不会直接更新安装目录。
+**相机的宿主机准备。** 使用同款 A7Z、CSI1/TWI3 接口和已验证的 BSP（5.15.147-7-a733）。新板通过 `sudo rsetup` 启用 Radxa Camera 13M 214 overlay，将 `vin_v4l2` 写入 `/etc/modules-load.d/vin.conf` 后重启。启动容器前用以下命令核对 VIN 名称和 I²C 设备号。
+
+```bash
+for node in /sys/class/video4linux/video*/name; do echo "$node $(cat "$node")"; done
+ls -l /dev/i2c-3   # 字符设备 89, 3
+```
+
+Compose 已挂载 `/dev`，沿用 video 主设备号 81 的规则，额外放行 `89:3` 的读写。使用 sysfs 名称 `vin_video0` 找采集设备，编号会随 RealSense 的枚举顺序变化。实验工具在选择输入后用 V4L2 多平面 NV12M 和 MMAP 采集，在同一推流会话内通过 I²C 控制 IMX214 的曝光、增益和 AD5820 的焦位。板端实验记录的稳定取流上限为 1920×1080。相机空闲时，可在恢复出的项目根目录用现成工具验证 10 帧：
+
+```bash
+docker compose run --rm --no-deps -T -v "$PWD/../mipi_camera_lab:/lab:ro" rm-dev bash -ec '
+  exec 3<>/dev/i2c-3
+  cc -O2 /lab/src/camctl.c -o /tmp/camctl
+  timeout 20 /tmp/camctl -d auto -w 640 -h 480 -n 10 -o /tmp/check.nv12
+  test "$(stat -c %s /tmp/check.nv12)" -eq 4608000'
+```
 
 ## 4. PX4 固件 DDS 话题准备
 

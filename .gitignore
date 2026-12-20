@@ -38,3 +38,6 @@ Makefile
 /tests/
 
 /src/rosbag/
+
+# Compose image selection on this machine
+/.env

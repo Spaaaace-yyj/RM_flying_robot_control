@@ -89,11 +89,13 @@ RUN printf '%s\n' \
 RUN /ws/entrypoint.sh bash -c 'agent=$(command -v MicroXRCEAgent) && \
     libs=$(ldd "$agent") && echo "$libs" && [[ "$libs" != *"not found"* ]]'
 
-# Keep visualization tools after the workspace build so adding them can reuse its cache.
+# Keep runtime tools and camera development headers after the workspace build.
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      ros-humble-foxglove-bridge && \
+      ros-humble-foxglove-bridge linux-libc-dev && \
     rm -rf /var/lib/apt/lists/* && \
+    printf '%s\n' '#include <linux/videodev2.h>' '#include <linux/i2c.h>' '#include <linux/i2c-dev.h>' | \
+      cc -x c -fsyntax-only - && \
     /ws/entrypoint.sh ros2 launch foxglove_bridge foxglove_bridge_launch.xml --show-args
 
 ENTRYPOINT ["/ws/entrypoint.sh"]

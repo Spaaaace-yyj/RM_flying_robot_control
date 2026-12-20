@@ -2,8 +2,8 @@ name: rm-flight
 
 services:
   rm-dev:
-    # Created locally from rm-dev-v2 before deleting the old container.
-    image: rm-flight:humble-arm64-v4
+    image: ${RM_FLIGHT_IMAGE:-rm-flight:humble-arm64-mipi}
+    platform: linux/arm64
     pull_policy: never
     container_name: rm-dev-v4
 
@@ -21,12 +21,15 @@ services:
         target: /run/udev
         read_only: true
       - type: bind
-        source: /home/radxa/Code/RM_flying_robot_control/src
+        source: ./src
         target: /ws/src
+        bind:
+          create_host_path: false
 
     device_cgroup_rules:
       - "c 189:* rw"  # USB bus devices
       - "c 81:* rw"   # Video devices
+      - "c 89:3 rw"   # CSI1/TWI3 camera sensor and focus motor (/dev/i2c-3)
       - "c 188:* rw"  # ttyUSB serial ports
       - "c 166:* rw"  # ttyACM serial ports
       - "c 242:* rw"  # ttyAS serial ports on this A7Z kernel

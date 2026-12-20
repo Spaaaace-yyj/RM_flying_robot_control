@@ -2,3 +2,5 @@
 !Dockerfile.a7z
 !src/
 !src/**
+src/**/.git
+src/rosbag/
