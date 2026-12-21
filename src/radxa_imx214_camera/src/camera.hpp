@@ -11,6 +11,8 @@ struct Frame {
   const uint8_t *y, *uv;
   unsigned y_stride, uv_stride;
   std::chrono::nanoseconds age;
+  // Measured EOF-to-EOF frame period (smoothed). 0 until at least two frames.
+  std::chrono::nanoseconds period{};
 };
 
 class Camera {
@@ -31,5 +33,9 @@ private:
   int video_{-1}, bus_{-1};
   bool streaming_{false};
   v4l2_pix_format_mplane format_{};
+  // Wall-clock (V4L2 buffer) timestamps of successive frames, used to measure
+  // the frame period so the ROS node can report the exposure/frame-start time.
+  int64_t last_ts_ns_{-1};
+  std::chrono::nanoseconds period_{};
 };
 }  // namespace radxa_imx214

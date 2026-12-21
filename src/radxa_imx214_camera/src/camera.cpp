@@ -145,7 +145,20 @@ void Camera::capture(const std::function<void(const Frame &)> &consume) {
                      microseconds(b.timestamp.tv_usec);
         if (delta >= nanoseconds::zero() && delta < seconds(2)) age = delta;
       }
-      consume({y, uv, ys, uvs, age});
+      // Measure the EOF-to-EOF frame period. The VIN BSP stamps every buffer at
+      // end-of-frame (V4L2_BUF_FLAG_TSTAMP_SRC_EOF), so this period is the best
+      // available estimate of the sensor readout duration.
+      const int64_t ts_ns = static_cast<int64_t>(b.timestamp.tv_sec) * 1000000000LL +
+                            static_cast<int64_t>(b.timestamp.tv_usec) * 1000LL;
+      if (last_ts_ns_ >= 0) {
+        const int64_t d = ts_ns - last_ts_ns_;
+        if (d > 1000000 && d < 1000000000) {  // 1 ms .. 1 s, ignore glitches
+          if (period_.count() == 0) period_ = nanoseconds(d);
+          else period_ = nanoseconds(static_cast<int64_t>(period_.count() * 0.9 + d * 0.1));
+        }
+      }
+      last_ts_ns_ = ts_ns;
+      consume({y, uv, ys, uvs, age, period_});
     }
   } catch (...) {
     checked(call(video_, VIDIOC_QBUF, &b), "VIDIOC_QBUF");

@@ -9,6 +9,13 @@
     frame_id: "imx214_optical_frame"
     camera_info_url: ""
 
+    # 时间戳参考点：VIN 驱动默认在“帧结束(EOF)”打戳，比曝光晚约一帧。
+    # start_of_frame：把时间戳前移一个实测帧周期，对齐到帧/曝光起始（推荐）。
+    # end_of_frame  ：保留驱动原始 EOF 时间戳（旧行为）。
+    timestamp_mode: "start_of_frame"
+    # 额外固定偏移（秒，加到最终 header.stamp 上，可正可负），用于微调残余误差。
+    timestamp_offset_sec: 0.0
+
     # 以下三个整数支持在取流期间用 ros2 param set 调整。
     exposure: 800  # 快门行数，1..2000
     gain: 16       # 16..256，16 约为 1 倍增益

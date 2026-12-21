@@ -35,6 +35,17 @@ launch 在启动时读取 YAML。取流中使用第二个容器终端执行下�
 | device、i2c_device | auto、/dev/i2c-3 | 视频设备及控制总线 |
 | frame_id、camera_info_url | imx214_optical_frame、空 | 光学坐标系及可选标定 YAML URL，标定尺寸应与采集一致 |
 
+## 时间戳参考点
+
+A7Z 的 `vin_v4l2` 驱动把每个 buffer 的时间戳打在**帧结束（`V4L2_BUF_FLAG_TSTAMP_SRC_EOF`）**，比曝光/帧起始晚约一帧（30 fps 下约 33.3 ms）。本驱动新增两个参数：
+
+| 参数 | 默认 | 含义 |
+|---|---|---|
+| `timestamp_mode` | `start_of_frame` | `start_of_frame`：把时间戳前移一个实测帧周期，对齐到帧/曝光起始；`end_of_frame`：保留驱动原始 EOF 时间戳（旧行为） |
+| `timestamp_offset_sec` | `0.0` | 额外固定偏移（秒），加到最终 `header.stamp`，用于微调残余误差（可正可负） |
+
+节点启动后日志会打印 `timestamp_mode=... frame_period=... ms`。修改时间戳参考点后，若已有相机-IMU 标定，需要重新标定或相应更新 VIO 的 `td`。
+
 曝光、增益和焦位支持启动赋值和取流中调整。曝光单位为传感器行，实际积分上限取决于当前模式。gain=16 为约 1×。自动对焦按图像清晰度粗扫再细扫，执行期间继续发布，服务返回选中的焦位并更新 focus 参数。
 
 ```bash

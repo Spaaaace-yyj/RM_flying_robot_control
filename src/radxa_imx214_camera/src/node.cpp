@@ -38,6 +38,15 @@ public:
     int fps = declare_parameter("publish_fps", 15, fixed);
     if (fps < 0 || fps > 120) throw std::invalid_argument("publish_fps must be 0..120");
     if (fps) period_ = std::chrono::nanoseconds(1000000000 / fps);
+    // The VIN BSP timestamps buffers at end-of-frame (V4L2_BUF_FLAG_TSTAMP_SRC_EOF),
+    // which is ~one frame after the exposure/frame start. "start_of_frame" removes
+    // that one measured frame period so header.stamp refers to the frame start
+    // (exposure instant) instead of frame completion. "end_of_frame" keeps the
+    // legacy behaviour.
+    timestamp_mode_ = declare_parameter("timestamp_mode", std::string("start_of_frame"));
+    if (timestamp_mode_ != "end_of_frame" && timestamp_mode_ != "start_of_frame")
+      throw std::invalid_argument("timestamp_mode must be end_of_frame or start_of_frame");
+    timestamp_offset_sec_ = declare_parameter("timestamp_offset_sec", 0.0);
     auto url = declare_parameter("camera_info_url", std::string(""), fixed);
     info_ = std::make_unique<camera_info_manager::CameraInfoManager>(this, "imx214");
     if (!url.empty() && !info_->loadCameraInfo(url)) throw std::invalid_argument("Invalid camera_info_url");
@@ -172,7 +181,17 @@ private:
     if (!image && !info) return;
     std_msgs::msg::Header header;
     auto stamp = now();
-    if (!get_clock()->ros_time_is_active()) stamp = stamp - rclcpp::Duration(f.age);
+    if (!get_clock()->ros_time_is_active()) {
+      stamp = stamp - rclcpp::Duration(f.age);
+      // Move the stamp from end-of-frame back to the frame start / exposure time.
+      if (timestamp_mode_ == "start_of_frame" && f.period.count() > 0)
+        stamp = stamp - rclcpp::Duration(f.period);
+      if (timestamp_offset_sec_ != 0.0)
+        stamp = stamp + rclcpp::Duration::from_seconds(timestamp_offset_sec_);
+      RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 10000,
+          "timestamp_mode=%s frame_period=%.3f ms timestamp_offset=%.3f ms",
+          timestamp_mode_.c_str(), f.period.count() / 1e6, timestamp_offset_sec_ * 1e3);
+    }
     header.stamp = stamp;
     header.frame_id = frame_id_;
     const auto w = camera_.width, h = camera_.height;
@@ -225,6 +244,8 @@ private:
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr changes_;
   rclcpp::Service<Trigger>::SharedPtr autofocus_;
   std::chrono::nanoseconds period_{};
+  std::string timestamp_mode_;
+  double timestamp_offset_sec_{0.0};
   std::chrono::steady_clock::time_point next_{}, earliest_{};
   std::mutex mutex_;
   std::condition_variable cv_;
