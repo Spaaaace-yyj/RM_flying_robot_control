@@ -1,0 +1,15 @@
+/imx214:
+  ros__parameters:
+    device: "auto"
+    i2c_device: "/dev/i2c-3"
+    width: 640
+    height: 480
+    encoding: "mono8"
+    publish_fps: 0  # 跟随相机出帧；设为 15 可降低发布开销
+    frame_id: "imx214_optical_frame"
+    camera_info_url: ""
+
+    # 以下三个整数支持在取流期间用 ros2 param set 调整。
+    exposure: 800  # 快门行数，1..2000
+    gain: 16       # 16..256，16 约为 1 倍增益
+    focus: 336     # AD5820 焦位，0..1023

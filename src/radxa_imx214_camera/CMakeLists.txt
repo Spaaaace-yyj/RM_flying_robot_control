@@ -18,4 +18,5 @@ target_link_libraries(imx214_component ${OpenCV_LIBS})
 rclcpp_components_register_node(imx214_component
   PLUGIN "radxa_imx214::CameraNode" EXECUTABLE camera_node)
 install(TARGETS imx214_component LIBRARY DESTINATION lib)
+install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
 ament_package()

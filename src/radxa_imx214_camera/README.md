@@ -9,17 +9,23 @@ cd /ws
 source /opt/ros/humble/setup.bash
 colcon build --packages-select radxa_imx214_camera --cmake-args -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash
-ros2 run radxa_imx214_camera camera_node
+ros2 launch radxa_imx214_camera imx214.launch.py
 ```
 
-默认采集 640×480，以 15 FPS 发布 mono8 灰度图，按 sysfs 名称 vin_video0 选择设备。采集线程使用 V4L2 多平面 NV12M 和 MMAP；没有图像订阅者时跳过图像拷贝。独立进程发布时复用消息缓冲。驱动也可作为组件 `radxa_imx214::CameraNode` 加载，在同一进程启用 intra-process 后可转移消息所有权。
+随包的 `config/imx214.yaml` 以 640×480 采集 mono8 灰度图，`publish_fps: 0` 表示随相机出帧。直接执行 `ros2 run radxa_imx214_camera camera_node` 时，节点默认限 15 FPS。驱动按 sysfs 名称 vin_video0 选择设备。采集线程使用 V4L2 多平面 NV12M 和 MMAP；没有图像订阅者时跳过图像拷贝。独立进程发布时复用消息缓冲。驱动也可作为组件 `radxa_imx214::CameraNode` 加载，在同一进程启用 intra-process 后可转移消息所有权。
 
 | 话题 | 内容 |
 |---|---|
 | /imx214/image_raw | sensor_msgs/msg/Image，SensorDataQoS，深度 1 |
 | /imx214/camera_info | sensor_msgs/msg/CameraInfo，与图像相同的 frame_id 和时间戳；未标定时 K 为零 |
 
-启动时通过 `--ros-args -p 名称:=值` 配置：
+修改容器内的源码配置再启动，可以直接读取改好的 YAML：
+
+```bash
+ros2 launch radxa_imx214_camera imx214.launch.py params_file:=/ws/src/radxa_imx214_camera/config/imx214.yaml
+```
+
+launch 在启动时读取 YAML。取流中使用第二个容器终端执行下方的调参命令；要在下次启动时复用数值，把它们写入所选 YAML。分辨率、编码和发布帧率在重启节点后生效。下表列出直接运行节点的默认值。
 
 | 参数 | 默认值 | 含义 |
 |---|---|---|
@@ -49,6 +55,6 @@ ros2 topic hz /imx214/image_raw
 | 640×480 bgr8，限 15 FPS | 15.01 Hz | 29.4% |
 | 1280×720 mono8，不限发布率 | 30.03 Hz | 32.4% |
 
-在同一次测试中，无订阅者时灰度模式占单核约 0.5%～0.7%。要提高灰度帧率，可在启动命令末尾添加 `--ros-args -p publish_fps:=0`。
+在同一次测试中，无订阅者时灰度模式占单核约 0.5%～0.7%。要提高灰度帧率，可在 YAML 中设置 `publish_fps: 0`。
 
 无参数启动的 60 秒复测收到 900 帧灰度图，15.01 Hz，驱动单核占用 7.5%，订阅端帧间隔 P95 为 68.9 ms。曝光从 32 行调到 1200 行时，采样平均亮度从 34.25 升至 42.36；增益从 16 调到 64 后升至 68.22。该场景单次自动对焦返回 224，与 focus 参数一致。曝光效果和最佳焦位随场景而变。
