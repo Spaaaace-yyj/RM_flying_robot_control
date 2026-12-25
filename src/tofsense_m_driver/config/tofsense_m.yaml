@@ -1,0 +1,26 @@
+tofsense_m:
+  ros__parameters:
+    # Serial device and UART settings. TOFSense-M defaults to 921600 baud,
+    # 8 data bits, 1 stop bit, no parity, no flow control, 3.3 V TTL.
+    serial_port: "/dev/ttyUSB0"
+    baud_rate: 921600
+
+    # "active":  module continuously outputs frames (single-module mode).
+    # "inquire": driver sends a query frame at query_rate_hz and the module
+    #            answers with one frame (required for cascaded modules).
+    output_mode: "active"
+    module_id: 0          # used only in "inquire" mode, 0..255
+    query_rate_hz: 10.0
+
+    frame_id: "tofsense_m_link"
+
+    # Topics are relative to the node namespace, so the defaults resolve to
+    # /tofsense_m/frame, /tofsense_m/depth_image and /tofsense_m/min_distance.
+    frame_topic: "tofsense_m/frame"
+    depth_image_topic: "tofsense_m/depth_image"
+    min_distance_topic: "tofsense_m/min_distance"
+
+    # 32FC1 N x N depth image (8x8 or 4x4) in metres, NaN for invalid pixels.
+    publish_depth_image: true
+    # std_msgs/Float32, minimum distance among pixels with status == 0, NaN if none.
+    publish_min_distance: true

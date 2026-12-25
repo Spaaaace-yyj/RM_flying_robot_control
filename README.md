@@ -46,6 +46,7 @@ D435 深度图用于 EGO-Planner 局部建图，轨迹由原有 `px4_control` �
 | `src/RAVIRO` | 视觉惯性测距里程计，使用 Git 子模块锁定版本 |
 | `src/px4_msgs` | 直接纳入版本管理的 PX4 消息；已按指定固件提交适配，见第 4 节 |
 | `src/mindvision_camera` | MindVision 工业相机驱动 |
+| `src/tofsense_m_driver` | 空循环 TOFSense-M 点阵 ToF 传感器 UART 驱动；协议、消息与用法见包内 README |
 | `src/VINS-Mono` | 由外层 Git 管理的 VINS-Mono ROS 2 源码，作为保留流程 |
 
 主入口与组件范围：
